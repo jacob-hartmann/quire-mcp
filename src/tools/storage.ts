@@ -1,243 +1,60 @@
-/**
- * Storage Tools
- *
- * MCP tools for managing Quire key-value storage.
- */
+/** Small per-user key/value storage that Quire keeps for this app. */
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
-import { getQuireClient } from "../quire/client-factory.js";
+import * as z from "zod/v4";
+import { api, done, enc, list, tool } from "./define.js";
 
-interface ToolTextContent {
-  type: "text";
-  text: string;
-}
+const name = z.string().min(1).describe('Key. Not "id" or "list".');
+const entry = z.looseObject({ name: z.string() });
 
-interface ToolErrorResponse {
-  [x: string]: unknown;
-  isError: true;
-  content: ToolTextContent[];
-}
-
-/**
- * Format error response for MCP tools
- */
-function formatError(error: {
-  code: string;
-  message: string;
-}): ToolErrorResponse {
-  let errorMessage = error.message;
-
-  switch (error.code) {
-    case "UNAUTHORIZED":
-      errorMessage =
-        "Your access token is invalid or expired. " +
-        "Delete the cached tokens and re-authorize via OAuth.";
-      break;
-    case "FORBIDDEN":
-      errorMessage =
-        "Your access token does not have permission to access this resource.";
-      break;
-    case "NOT_FOUND":
-      errorMessage = "The requested storage entry was not found.";
-      break;
-    case "RATE_LIMITED":
-      errorMessage =
-        "You have exceeded Quire's rate limit. " +
-        "Please wait a moment before trying again.";
-      break;
-  }
-
-  return {
-    isError: true,
-    content: [
-      {
-        type: "text" as const,
-        text: `Quire API Error (${error.code}): ${errorMessage}`,
-      },
-    ],
-  };
-}
-
-/**
- * Register all storage tools with the MCP server
- */
-export function registerStorageTools(server: McpServer): void {
-  // Get Storage Value
-  server.registerTool(
-    "quire.getStorageValue",
-    {
-      description: "Get a stored value by name from Quire's key-value storage.",
-      inputSchema: z.object({
-        name: z.string().describe("The storage key name"),
-      }),
-      annotations: {
-        readOnlyHint: true,
-      },
+export const storageTools = [
+  tool({
+    name: "quire.getStorageValue",
+    title: "Get stored value",
+    description: "Read a value this app stored in Quire for the current user.",
+    kind: "read",
+    input: { name },
+    output: z.looseObject({ name: z.string(), value: z.unknown().optional() }),
+    run: async (args, client) => ({
+      name: args.name,
+      value: await api(client, "GET", `/storage/${enc(args.name)}`),
+    }),
+  }),
+  tool({
+    name: "quire.listStorageEntries",
+    title: "List stored values",
+    description:
+      "List stored entries, optionally by key prefix. At most 20 are returned; narrow the prefix to see more.",
+    kind: "read",
+    input: {
+      prefix: z.string().min(1).optional().describe("Key prefix."),
     },
-    async ({ name }, extra) => {
-      const clientResult = await getQuireClient(extra);
-      if (!clientResult.success) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Authentication Error: ${clientResult.error}`,
-            },
-          ],
-        };
-      }
-
-      const result = await clientResult.client.getStorageValue(name);
-      if (!result.success) {
-        return formatError(result.error);
-      }
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(result.data, null, 2),
-          },
-        ],
-      };
-    }
-  );
-
-  // List Storage Entries
-  server.registerTool(
-    "quire.listStorageEntries",
-    {
-      description:
-        "List all storage entries with a given prefix. " +
-        "Useful for finding related stored values.",
-      inputSchema: z.object({
-        prefix: z
-          .string()
-          .describe("The prefix to filter storage keys (e.g., 'config/')"),
-      }),
-      annotations: {
-        readOnlyHint: true,
-      },
+    output: list(entry),
+    run: async (args, client) => {
+      const suffix = args.prefix === undefined ? "" : `/${enc(args.prefix)}`;
+      const data = await api(client, "GET", `/storage/list${suffix}`);
+      return Object.entries((data ?? {}) as Record<string, unknown>).map(
+        ([key, value]) => ({ name: key, value })
+      );
     },
-    async ({ prefix }, extra) => {
-      const clientResult = await getQuireClient(extra);
-      if (!clientResult.success) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Authentication Error: ${clientResult.error}`,
-            },
-          ],
-        };
-      }
-
-      const result = await clientResult.client.listStorageEntries(prefix);
-      if (!result.success) {
-        return formatError(result.error);
-      }
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(result.data, null, 2),
-          },
-        ],
-      };
-    }
-  );
-
-  // Put Storage Value
-  server.registerTool(
-    "quire.putStorageValue",
-    {
-      description:
-        "Store a value in Quire's key-value storage. " +
-        "Overwrites any existing value with the same name.",
-      inputSchema: z.object({
-        name: z.string().describe("The storage key name"),
-        value: z
-          .unknown()
-          .describe("The value to store (can be any JSON-serializable value)"),
-      }),
-      annotations: {
-        idempotentHint: true,
-      },
-    },
-    async ({ name, value }, extra) => {
-      const clientResult = await getQuireClient(extra);
-      if (!clientResult.success) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Authentication Error: ${clientResult.error}`,
-            },
-          ],
-        };
-      }
-
-      const result = await clientResult.client.putStorageValue(name, value);
-      if (!result.success) {
-        return formatError(result.error);
-      }
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(result.data, null, 2),
-          },
-        ],
-      };
-    }
-  );
-
-  // Delete Storage Value
-  server.registerTool(
-    "quire.deleteStorageValue",
-    {
-      description:
-        "Delete a stored value by name. This action cannot be undone.",
-      inputSchema: z.object({
-        name: z.string().describe("The storage key name to delete"),
-      }),
-      annotations: {
-        destructiveHint: true,
-      },
-    },
-    async ({ name }, extra) => {
-      const clientResult = await getQuireClient(extra);
-      if (!clientResult.success) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Authentication Error: ${clientResult.error}`,
-            },
-          ],
-        };
-      }
-
-      const result = await clientResult.client.deleteStorageValue(name);
-      if (!result.success) {
-        return formatError(result.error);
-      }
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `Storage entry '${name}' deleted successfully.`,
-          },
-        ],
-      };
-    }
-  );
-}
+  }),
+  tool({
+    name: "quire.putStorageValue",
+    title: "Store value",
+    description:
+      "Store a JSON value of at most 4 KB under a key, replacing any current one. null deletes it.",
+    kind: "update",
+    input: { name, value: z.json().describe("Any JSON value.") },
+    output: done,
+    run: (args, client) =>
+      api(client, "PUT", `/storage/${enc(args.name)}`, { json: args.value }),
+  }),
+  tool({
+    name: "quire.deleteStorageValue",
+    title: "Delete stored value",
+    description: "Delete a stored value.",
+    kind: "delete",
+    input: { name },
+    output: done,
+    run: (args, client) => api(client, "DELETE", `/storage/${enc(args.name)}`),
+  }),
+];

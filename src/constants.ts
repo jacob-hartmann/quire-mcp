@@ -36,16 +36,3 @@ export const DEFAULT_SERVER_PORT = "3001";
 
 /** Default OAuth redirect URI for stdio mode */
 export const DEFAULT_REDIRECT_URI = "http://localhost:3000/callback";
-
-/** Number of characters to display from session IDs in logs */
-export const SESSION_ID_DISPLAY_LENGTH = 8;
-
-// ---------------------------------------------------------------------------
-// JSON-RPC Error Codes
-// ---------------------------------------------------------------------------
-
-/** JSON-RPC error code: Invalid request */
-export const JSONRPC_ERROR_INVALID_REQUEST = -32600;
-
-/** JSON-RPC error code: Internal error */
-export const JSONRPC_ERROR_INTERNAL = -32603;

@@ -8,7 +8,7 @@
  * - Access tokens issued by our server that wrap Quire tokens
  */
 
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -335,32 +335,6 @@ export class ServerTokenStore {
       }
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// PKCE Utilities
-// ---------------------------------------------------------------------------
-
-/**
- * Verify a PKCE code verifier against a code challenge
- */
-export function verifyPkceChallenge(
-  codeVerifier: string,
-  codeChallenge: string,
-  method: "S256" | "plain"
-): boolean {
-  if (method === "plain") {
-    return codeVerifier === codeChallenge;
-  }
-
-  // S256: base64url(sha256(code_verifier)) === code_challenge
-  const hash = createHash("sha256").update(codeVerifier).digest();
-  const computed = hash
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-  return computed === codeChallenge;
 }
 
 // ---------------------------------------------------------------------------

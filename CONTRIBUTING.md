@@ -42,7 +42,7 @@ Thank you for your interest in contributing to the Quire MCP server! This docume
 
 ### Scripts
 
-- **`pnpm dev`**: Watch mode for development. Rebuilds on file changes.
+- **`pnpm dev`**: Run from source and restart on file changes.
 - **`pnpm build`**: Build the project for production.
 - **`pnpm test`**: Run tests.
 - **`pnpm test:watch`**: Run tests in watch mode.
@@ -73,16 +73,17 @@ pnpm format
 ## Project Structure
 
 - **`src/`**: Source code
-  - **`quire/`**: Quire API client and types
+  - **`quire/`**: Quire API client and sign-in
   - **`tools/`**: MCP tools (functions callable by LLMs)
-  - **`resources/`**: MCP resources (data accessible to LLMs)
-  - **`prompts/`**: MCP prompts (templates for LLMs)
+  - **`server/`**: HTTP transport and OAuth proxy
+  - **`resources.ts`**, **`prompts.ts`**: MCP resources and prompts
+  - **`api-coverage.ts`**: every Quire operation and the tool that covers it, checked by `contract.test.ts`
 - **`dist/`**: Compiled output
 
 ## Coding Standards
 
 1. **TypeScript**: We use strict TypeScript. No `any` types unless absolutely necessary.
-2. **Error Handling**: Use the `QuireClientError` class for API errors. Handle rate limits and auth errors gracefully.
+2. **Error Handling**: Use the `QuireApiError` class for API errors. Handle rate limits and auth errors gracefully.
 3. **Logging**: All logging must go to `stderr` (using `console.error`). `stdout` is reserved for the MCP protocol JSON-RPC messages.
 4. **Commits**: Write clear, descriptive commit messages.
 

@@ -24,6 +24,7 @@ import {
   type QuireTokenData,
 } from "./oauth.js";
 import { clearTokens, loadTokens, saveTokens } from "./token-store.js";
+import { QuireClient } from "./client.js";
 import { QUIRE_API_BASE_URL, FETCH_TIMEOUT_MS } from "../constants.js";
 import { escapeHtml } from "../utils/html.js";
 
@@ -67,6 +68,7 @@ async function verifyToken(token: string): Promise<boolean> {
 
     const response = await fetch(`${QUIRE_API_BASE_URL}/user/id/me`, {
       method: "GET",
+      redirect: "manual",
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
@@ -152,6 +154,14 @@ export async function getQuireAccessToken(): Promise<AuthResult> {
   const tokens = await runInteractiveOAuth(config);
   saveTokens(tokens);
   return { accessToken: tokens.accessToken, source: "interactive" };
+}
+
+/**
+ * A client for the local (stdio) user, signing in if needed.
+ */
+export async function createClientFromAuth(): Promise<QuireClient> {
+  const { accessToken } = await getQuireAccessToken();
+  return new QuireClient({ token: accessToken });
 }
 
 // ---------------------------------------------------------------------------

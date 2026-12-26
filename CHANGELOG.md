@@ -7,13 +7,65 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+Covers the whole Quire API and moves to MCP 2026-07-28. 2025-era clients still work.
+
+### Breaking changes
+
+| Old                                                                                  | New                                                                                                 |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Where `id` or `projectId` took an ID or an OID                                       | `id` / `projectId` take the ID only. Pass an OID as `oid` / `projectOid`.                           |
+| `createTask` `projectId` (project or parent task)                                    | `projectId` or `projectOid` for a root task; `taskOid`, or `projectId` with `taskId`, for a subtask |
+| `createTaskAfter` / `createTaskBefore` `taskOid`                                     | `oid`, or `projectId` with `taskId`                                                                 |
+| `listTasks` `parentTaskOid`                                                          | `taskOid`, or `projectId` with `taskId`                                                             |
+| Task `tags` as numbers                                                               | Tag OIDs or names                                                                                   |
+| `searchTasks` `keyword`, `assigneeId`, `tagId` (also folder and organization search) | `text`, `assignee`, `tag`                                                                           |
+| `searchFolderTasks` `folderId`                                                       | `id` or `oid`                                                                                       |
+| `searchOrganizationTasks` `organizationId`                                           | `id` or `oid`                                                                                       |
+| `listProjects` `addTask`                                                             | `add-task`                                                                                          |
+| `updateComment` / `deleteComment` `oid`                                              | `commentOid`                                                                                        |
+| `getChat`, `updateChat`, `deleteChat` `chatId`                                       | `id`                                                                                                |
+| `getDocument`, `updateDocument`, `deleteDocument` `documentId`                       | `id`                                                                                                |
+| `getSublist`, `updateSublist`, `deleteSublist` `sublistId`                           | `id`                                                                                                |
+| New ID on `updateChat`, `updateDocument`, `updateSublist` (`id`)                     | `newId`                                                                                             |
+| `createChat` / `createDocument` `start`, `due`                                       | Removed; Quire does not document them                                                               |
+| `uploadTaskAttachment` / `uploadCommentAttachment` `mimeType`                        | Removed. Set `encoding: "base64"` for binary files.                                                 |
+| Unknown tool arguments were ignored                                                  | They are rejected                                                                                   |
+| Text results                                                                         | `structuredContent` matching an `outputSchema`; arrays are under `items`                            |
+| HTTP sessions and `Mcp-Session-Id`                                                   | Stateless `/mcp`; every request carries the bearer token                                            |
+| HTTP mode cached Quire tokens on disk                                                | Tokens stay in memory; users sign in again after a restart                                          |
+
 ### Added
+
+- Tools for every documented Quire operation, including task moves, transfers and bulk operations, approvals, timelogs, custom fields, approval categories, dashboards, insights, reminders, attachments download and comment reactions.
+- `QUIRE_TOOLSETS` and `QUIRE_READ_ONLY`.
+- MCP 2026-07-28, tool titles, all four annotations and output schemas.
+- Resources for one organization, task, document and user, and ID completion.
+- Custom task fields through `customFields`.
 
 ### Changed
 
+- Replaced `@modelcontextprotocol/sdk` with the SDK v2 packages.
+- `cross-env` is now a development dependency.
+
 ### Fixed
 
+- Empty 204 responses are treated as success.
+- Tasks with no parent, or with tags that have no numeric ID, no longer fail.
+- Custom fields, timelogs, recurrence, attachments and cursors are no longer stripped from results.
+- Storage and export results have the shapes Quire documents.
+- Base64 uploads are decoded before sending.
+- Chat and comment paths match the documentation.
+- The deprecated task before and after routes are replaced.
+
 ### Security
+
+- HTTP mode no longer writes users' Quire tokens to the local token file, which also stops one user's completions from using another user's account.
+- A client can revoke only its own tokens.
+- Requests that carry tokens do not follow redirects.
+- Path parameters reject `.`, `..` and empty values.
+- Authorization responses include `iss` (RFC 9207).
 
 ## [1.1.0] - 2026-12-26
 

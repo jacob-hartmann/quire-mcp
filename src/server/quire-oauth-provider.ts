@@ -17,17 +17,19 @@
  */
 
 import type { Response as ExpressResponse } from "express";
+import { OAuthError, OAuthErrorCode } from "@modelcontextprotocol/server";
 import type {
-  OAuthServerProvider,
-  AuthorizationParams,
-} from "@modelcontextprotocol/sdk/server/auth/provider.js";
-import type { OAuthRegisteredClientsStore } from "@modelcontextprotocol/sdk/server/auth/clients.js";
-import type {
+  AuthInfo,
   OAuthClientInformationFull,
-  OAuthTokens,
   OAuthTokenRevocationRequest,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
+  OAuthTokens,
+} from "@modelcontextprotocol/server";
+import {
+  InvalidGrantError,
+  type AuthorizationParams,
+  type OAuthRegisteredClientsStore,
+  type OAuthServerProvider,
+} from "@modelcontextprotocol/server-legacy/auth";
 
 import type { HttpServerConfig } from "./config.js";
 import {
@@ -40,7 +42,6 @@ import {
   QUIRE_OAUTH_TOKEN_URL,
   FETCH_TIMEOUT_MS,
 } from "../constants.js";
-import { saveTokens } from "../quire/token-store.js";
 
 // ---------------------------------------------------------------------------
 // Clients Store
@@ -147,7 +148,7 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
   ): Promise<string> {
     const entry = this.tokenStore.getAuthCode(authorizationCode);
     if (!entry) {
-      throw new Error("Invalid authorization code");
+      throw new InvalidGrantError("Invalid authorization code");
     }
     return entry.codeChallenge;
   }
@@ -167,17 +168,19 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
     // Get and consume the auth code
     const codeEntry = this.tokenStore.consumeAuthCode(authorizationCode);
     if (!codeEntry) {
-      throw new Error("Invalid or expired authorization code");
+      throw new InvalidGrantError("Invalid or expired authorization code");
     }
 
     // Verify client matches
     if (codeEntry.clientId !== client.client_id) {
-      throw new Error("Authorization code was not issued to this client");
+      throw new InvalidGrantError(
+        "Authorization code was not issued to this client"
+      );
     }
 
     // Verify redirect_uri matches
     if (redirectUri && codeEntry.redirectUri !== redirectUri) {
-      throw new Error("redirect_uri mismatch");
+      throw new InvalidGrantError("redirect_uri mismatch");
     }
 
     // Note: PKCE validation is handled by the SDK via challengeForAuthorizationCode()
@@ -222,12 +225,14 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
     // Get refresh token entry
     const refreshEntry = this.tokenStore.getRefreshToken(refreshToken);
     if (!refreshEntry) {
-      throw new Error("Invalid refresh token");
+      throw new InvalidGrantError("Invalid refresh token");
     }
 
     // Verify client matches
     if (refreshEntry.clientId !== client.client_id) {
-      throw new Error("Refresh token was not issued to this client");
+      throw new InvalidGrantError(
+        "Refresh token was not issued to this client"
+      );
     }
 
     // Refresh the Quire token
@@ -248,6 +253,7 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
     let response: Response;
     try {
       response = await fetch(QUIRE_OAUTH_TOKEN_URL, {
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
@@ -259,7 +265,10 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
 
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(`Quire token refresh failed: ${text.slice(0, 200)}`);
+      console.error(
+        `[quire-mcp] Quire token refresh failed: ${text.slice(0, 200)}`
+      );
+      throw new InvalidGrantError("Quire refused the refresh token");
     }
 
     const quireTokens = (await response.json()) as {
@@ -268,56 +277,29 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
       expires_in?: number;
     };
 
-    // Revoke old refresh token and issue new ones
+    // Revoke old refresh token and issue new ones. Quire may keep its refresh
+    // token, in which case the response carries none.
     this.tokenStore.revokeRefreshToken(refreshToken);
+    const quireRefreshToken =
+      quireTokens.refresh_token ?? refreshEntry.quireRefreshToken;
 
     const { accessToken, expiresIn } = this.tokenStore.storeAccessToken({
       quireAccessToken: quireTokens.access_token,
-      quireRefreshToken: quireTokens.refresh_token,
+      quireRefreshToken,
       clientId: client.client_id,
       scope: refreshEntry.scope,
     });
-
-    // Persist refreshed Quire tokens to disk for stdio mode fallback
-    try {
-      const tokenData: {
-        accessToken: string;
-        refreshToken?: string;
-        expiresAt?: string;
-      } = {
-        accessToken: quireTokens.access_token,
-      };
-      if (quireTokens.refresh_token !== undefined) {
-        tokenData.refreshToken = quireTokens.refresh_token;
-      }
-      if (quireTokens.expires_in !== undefined) {
-        tokenData.expiresAt = new Date(
-          Date.now() + quireTokens.expires_in * 1000
-        ).toISOString();
-      }
-      saveTokens(tokenData);
-    } catch (err) {
-      console.error(
-        "[quire-mcp] Failed to persist refreshed tokens to disk:",
-        err
-      );
-    }
-
-    let newRefreshToken: string | undefined;
-    if (quireTokens.refresh_token) {
-      newRefreshToken = this.tokenStore.storeRefreshToken({
-        quireRefreshToken: quireTokens.refresh_token,
-        clientId: client.client_id,
-        scope: refreshEntry.scope,
-      });
-    }
 
     return {
       access_token: accessToken,
       token_type: "bearer",
       expires_in: expiresIn,
       scope: refreshEntry.scope,
-      refresh_token: newRefreshToken,
+      refresh_token: this.tokenStore.storeRefreshToken({
+        quireRefreshToken,
+        clientId: client.client_id,
+        scope: refreshEntry.scope,
+      }),
     };
   }
 
@@ -329,7 +311,10 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     const entry = this.tokenStore.getAccessToken(token);
     if (!entry) {
-      throw new Error("Invalid or expired token");
+      throw new OAuthError(
+        OAuthErrorCode.InvalidToken,
+        "Invalid or expired token"
+      );
     }
 
     return {
@@ -348,16 +333,17 @@ export class QuireProxyOAuthProvider implements OAuthServerProvider {
    */
   // eslint-disable-next-line @typescript-eslint/require-await
   async revokeToken(
-    _client: OAuthClientInformationFull,
+    client: OAuthClientInformationFull,
     request: OAuthTokenRevocationRequest
   ): Promise<void> {
-    const { token, token_type_hint } = request;
-
-    if (token_type_hint === "refresh_token") {
-      this.tokenStore.revokeRefreshToken(token);
-    } else {
-      // Try both - token could be either type
+    // RFC 7009: a client may revoke only the tokens issued to it. The type hint
+    // is only a hint, so both kinds are looked up.
+    const { token } = request;
+    const owner = client.client_id;
+    if (this.tokenStore.getAccessToken(token)?.clientId === owner) {
       this.tokenStore.revokeAccessToken(token);
+    }
+    if (this.tokenStore.getRefreshToken(token)?.clientId === owner) {
       this.tokenStore.revokeRefreshToken(token);
     }
   }
@@ -414,6 +400,7 @@ export async function handleQuireOAuthCallback(
     let response: Response;
     try {
       response = await fetch(QUIRE_OAUTH_TOKEN_URL, {
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
@@ -455,29 +442,6 @@ export async function handleQuireOAuthCallback(
     scope: pending.scope,
   });
 
-  // Persist Quire tokens to disk for stdio mode fallback (e.g., completions)
-  try {
-    const tokenData: {
-      accessToken: string;
-      refreshToken?: string;
-      expiresAt?: string;
-    } = {
-      accessToken: quireTokens.access_token,
-    };
-    if (quireTokens.refresh_token !== undefined) {
-      tokenData.refreshToken = quireTokens.refresh_token;
-    }
-    if (quireTokens.expires_in !== undefined) {
-      tokenData.expiresAt = new Date(
-        Date.now() + quireTokens.expires_in * 1000
-      ).toISOString();
-    }
-    saveTokens(tokenData);
-  } catch (err) {
-    // Non-fatal: completions may not work but HTTP mode continues
-    console.error("[quire-mcp] Failed to persist tokens to disk:", err);
-  }
-
   // Build redirect URL back to MCP client
   const redirectUrl = new URL(pending.redirectUri);
   redirectUrl.searchParams.set("code", ourCode);
@@ -488,6 +452,9 @@ export async function handleQuireOAuthCallback(
   } else {
     redirectUrl.searchParams.set("state", quireState);
   }
+
+  // RFC 9207: name the issuer of this authorization response.
+  redirectUrl.searchParams.set("iss", new URL(config.issuerUrl).href);
 
   return { redirectUrl: redirectUrl.toString() };
 }
