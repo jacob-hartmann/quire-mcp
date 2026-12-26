@@ -24,8 +24,8 @@ import { buildParams } from "./tools/utils.js";
 // ---------------------------------------------------------------------------
 
 describe("escapeHtml (property-based)", () => {
-  it("should never contain unescaped dangerous characters", () => {
-    fc.assert(
+  it("should never contain unescaped dangerous characters", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         const escaped = escapeHtml(str);
 
@@ -45,8 +45,8 @@ describe("escapeHtml (property-based)", () => {
     );
   });
 
-  it("should be idempotent when applied once (no double escaping needed)", () => {
-    fc.assert(
+  it("should be idempotent when applied once (no double escaping needed)", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         const escaped = escapeHtml(str);
         // Safe strings without special chars should remain unchanged
@@ -57,8 +57,8 @@ describe("escapeHtml (property-based)", () => {
     );
   });
 
-  it("should preserve string length correctly based on escapes", () => {
-    fc.assert(
+  it("should preserve string length correctly based on escapes", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         const escaped = escapeHtml(str);
         // Length should increase for each special char:
@@ -75,8 +75,8 @@ describe("escapeHtml (property-based)", () => {
     );
   });
 
-  it("should handle unicode strings", () => {
-    fc.assert(
+  it("should handle unicode strings", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         const escaped = escapeHtml(str);
         expect(typeof escaped).toBe("string");
@@ -90,16 +90,16 @@ describe("escapeHtml (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("verifyPkceChallenge (property-based)", () => {
-  it("plain method: verifier equals challenge should return true", () => {
-    fc.assert(
+  it("plain method: verifier equals challenge should return true", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 43, maxLength: 128 }), (verifier) => {
         expect(verifyPkceChallenge(verifier, verifier, "plain")).toBe(true);
       })
     );
   });
 
-  it("plain method: different verifier and challenge should return false", () => {
-    fc.assert(
+  it("plain method: different verifier and challenge should return false", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1 }),
         fc.string({ minLength: 1 }),
@@ -111,8 +111,8 @@ describe("verifyPkceChallenge (property-based)", () => {
     );
   });
 
-  it("S256 method: correctly computed challenge should verify", () => {
-    fc.assert(
+  it("S256 method: correctly computed challenge should verify", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 43, maxLength: 128 }), (verifier) => {
         // Compute the expected challenge
         const hash = createHash("sha256").update(verifier).digest();
@@ -127,8 +127,8 @@ describe("verifyPkceChallenge (property-based)", () => {
     );
   });
 
-  it("S256 method: wrong challenge should not verify", () => {
-    fc.assert(
+  it("S256 method: wrong challenge should not verify", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 43, maxLength: 128 }),
         fc.string({ minLength: 20, maxLength: 50 }),
@@ -156,16 +156,16 @@ describe("verifyPkceChallenge (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("isOid (property-based)", () => {
-  it("strings with dots are always OIDs", () => {
-    fc.assert(
+  it("strings with dots are always OIDs", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-zA-Z0-9]*\.[a-zA-Z0-9.]*$/), (str) => {
         expect(isOid(str)).toBe(true);
       })
     );
   });
 
-  it("strings with underscores are never OIDs", () => {
-    fc.assert(
+  it("strings with underscores are never OIDs", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-zA-Z0-9]*_[a-zA-Z0-9_]*$/), (str) => {
         fc.pre(!str.includes(".")); // Exclude strings with dots
         expect(isOid(str)).toBe(false);
@@ -173,8 +173,8 @@ describe("isOid (property-based)", () => {
     );
   });
 
-  it("all lowercase strings (may have hyphens) are IDs, not OIDs", () => {
-    fc.assert(
+  it("all lowercase strings (may have hyphens) are IDs, not OIDs", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z0-9-]+$/), (str) => {
         fc.pre(str.length > 0);
         fc.pre(!str.includes(".")); // No dots
@@ -183,8 +183,8 @@ describe("isOid (property-based)", () => {
     );
   });
 
-  it("mixed case without dots or underscores are OIDs", () => {
-    fc.assert(
+  it("mixed case without dots or underscores are OIDs", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-zA-Z0-9]+$/), (str) => {
         fc.pre(str.length > 0);
         fc.pre(/[A-Z]/.test(str)); // Has at least one uppercase
@@ -195,8 +195,8 @@ describe("isOid (property-based)", () => {
     );
   });
 
-  it("returns boolean for any string input", () => {
-    fc.assert(
+  it("returns boolean for any string input", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         const result = isOid(str);
         expect(typeof result).toBe("boolean");
@@ -210,8 +210,8 @@ describe("isOid (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("LRUCache (property-based)", () => {
-  it("size never exceeds maxSize", () => {
-    fc.assert(
+  it("size never exceeds maxSize", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 100 }),
         fc.array(fc.tuple(fc.string(), fc.integer()), { maxLength: 500 }),
@@ -227,8 +227,8 @@ describe("LRUCache (property-based)", () => {
     );
   });
 
-  it("get returns what was set (if not evicted)", () => {
-    fc.assert(
+  it("get returns what was set (if not evicted)", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 10, max: 100 }),
         fc.string(),
@@ -242,8 +242,8 @@ describe("LRUCache (property-based)", () => {
     );
   });
 
-  it("delete removes the key", () => {
-    fc.assert(
+  it("delete removes the key", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.integer(), (key, value) => {
         const cache = new LRUCache<number>({ maxSize: 10 });
         cache.set(key, value);
@@ -254,8 +254,8 @@ describe("LRUCache (property-based)", () => {
     );
   });
 
-  it("clear empties the cache", () => {
-    fc.assert(
+  it("clear empties the cache", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.string(), fc.integer()), {
           minLength: 1,
@@ -273,8 +273,8 @@ describe("LRUCache (property-based)", () => {
     );
   });
 
-  it("most recently accessed item survives eviction", () => {
-    fc.assert(
+  it("most recently accessed item survives eviction", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.string(), { minLength: 3, maxLength: 10 }),
         (keys) => {
@@ -309,8 +309,8 @@ describe("isTokenExpired (property-based)", () => {
     expect(isTokenExpired(undefined)).toBe(false);
   });
 
-  it("dates far in the past are expired", () => {
-    fc.assert(
+  it("dates far in the past are expired", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 946684800000, max: Date.now() - 10 * 60 * 1000 }), // 2000-01-01 to 10 min ago
         (timestamp) => {
@@ -321,8 +321,8 @@ describe("isTokenExpired (property-based)", () => {
     );
   });
 
-  it("dates far in the future are not expired", () => {
-    fc.assert(
+  it("dates far in the future are not expired", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: Date.now() + 60 * 60 * 1000, max: 4102444800000 }), // 1 hour from now to 2100-01-01
         (timestamp) => {
@@ -333,8 +333,8 @@ describe("isTokenExpired (property-based)", () => {
     );
   });
 
-  it("returns boolean for valid ISO date strings", () => {
-    fc.assert(
+  it("returns boolean for valid ISO date strings", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 4102444800000 }), // 1970 to 2100
         (timestamp) => {
@@ -367,8 +367,8 @@ describe("isCorsAllowedPath (property-based)", () => {
     }
   });
 
-  it("subpaths of allowed paths are allowed", () => {
-    fc.assert(
+  it("subpaths of allowed paths are allowed", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...ALLOWED_PATHS),
         fc.stringMatching(/^\/[a-z0-9-]+$/),
@@ -379,8 +379,8 @@ describe("isCorsAllowedPath (property-based)", () => {
     );
   });
 
-  it("prefix attacks are rejected (e.g., /authorize-admin)", () => {
-    fc.assert(
+  it("prefix attacks are rejected (e.g., /authorize-admin)", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^-[a-z]+$/), (suffix) => {
         // /authorize-admin should NOT match /authorize
         expect(isCorsAllowedPath(`/authorize${suffix}`)).toBe(false);
@@ -390,8 +390,8 @@ describe("isCorsAllowedPath (property-based)", () => {
     );
   });
 
-  it("random paths are not allowed", () => {
-    fc.assert(
+  it("random paths are not allowed", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^\/[a-z]{5,20}$/), (path) => {
         fc.pre(!ALLOWED_PATHS.some((allowed) => path.startsWith(allowed)));
         expect(isCorsAllowedPath(path)).toBe(false);
@@ -399,8 +399,8 @@ describe("isCorsAllowedPath (property-based)", () => {
     );
   });
 
-  it("returns boolean for any string", () => {
-    fc.assert(
+  it("returns boolean for any string", async () => {
+    await fc.assert(
       fc.property(fc.string(), (path) => {
         const result = isCorsAllowedPath(path);
         expect(typeof result).toBe("boolean");
@@ -414,8 +414,8 @@ describe("isCorsAllowedPath (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("parseErrorCode (property-based)", () => {
-  it("always returns an object with code and retryable", () => {
-    fc.assert(
+  it("always returns an object with code and retryable", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 100, max: 599 }), (status) => {
         const result = parseErrorCode(status);
         expect(result).toHaveProperty("code");
@@ -426,8 +426,8 @@ describe("parseErrorCode (property-based)", () => {
     );
   });
 
-  it("4xx errors (except 429) are not retryable", () => {
-    fc.assert(
+  it("4xx errors (except 429) are not retryable", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 400, max: 499 }), (status) => {
         fc.pre(status !== 429); // 429 is retryable
         const result = parseErrorCode(status);
@@ -436,8 +436,8 @@ describe("parseErrorCode (property-based)", () => {
     );
   });
 
-  it("5xx errors are retryable", () => {
-    fc.assert(
+  it("5xx errors are retryable", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 500, max: 599 }), (status) => {
         const result = parseErrorCode(status);
         expect(result.retryable).toBe(true);
@@ -460,8 +460,8 @@ describe("parseErrorCode (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("isLocalhost (property-based)", () => {
-  it("localhost URLs are recognized", () => {
-    fc.assert(
+  it("localhost URLs are recognized", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom("http", "https"),
         fc.integer({ min: 1, max: 65535 }),
@@ -474,8 +474,8 @@ describe("isLocalhost (property-based)", () => {
     );
   });
 
-  it("non-localhost URLs are not recognized as localhost", () => {
-    fc.assert(
+  it("non-localhost URLs are not recognized as localhost", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom("http", "https"),
         fc.stringMatching(/^[a-z]+\.[a-z]{2,}$/), // e.g., example.com
@@ -486,8 +486,8 @@ describe("isLocalhost (property-based)", () => {
     );
   });
 
-  it("invalid URLs return false", () => {
-    fc.assert(
+  it("invalid URLs return false", async () => {
+    await fc.assert(
       fc.property(fc.string(), (str) => {
         fc.pre(!str.includes("://") || !/^https?:\/\//.exec(str));
         expect(isLocalhost(str)).toBe(false);
@@ -506,8 +506,8 @@ describe("isLocalhost (property-based)", () => {
 // ---------------------------------------------------------------------------
 
 describe("buildParams (property-based)", () => {
-  it("never includes undefined values in result", () => {
-    fc.assert(
+  it("never includes undefined values in result", async () => {
+    await fc.assert(
       fc.property(
         fc.record({
           a: fc.option(fc.string(), { nil: undefined }),
@@ -522,8 +522,8 @@ describe("buildParams (property-based)", () => {
     );
   });
 
-  it("preserves all defined values", () => {
-    fc.assert(
+  it("preserves all defined values", async () => {
+    await fc.assert(
       fc.property(
         fc.record({
           a: fc.string(),
@@ -538,10 +538,10 @@ describe("buildParams (property-based)", () => {
     );
   });
 
-  it("preserves null values", () => {
+  it("preserves null values", async () => {
     // Reserved property names that can't be used as normal object keys
     const reservedKeys = ["__proto__", "constructor", "prototype"];
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), (key) => {
         fc.pre(
           key.length > 0 &&
@@ -569,8 +569,8 @@ describe("buildParams (property-based)", () => {
     expect(buildParams({})).toEqual({});
   });
 
-  it("all undefined produces empty output", () => {
-    fc.assert(
+  it("all undefined produces empty output", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 10 }),
         (keys) => {
