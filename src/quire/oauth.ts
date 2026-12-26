@@ -125,6 +125,7 @@ export async function exchangeCodeForToken(
   let response: Response;
   try {
     response = await fetch(QUIRE_OAUTH_TOKEN_URL, {
+      redirect: "error",
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -186,6 +187,7 @@ export async function refreshAccessToken(
   let response: Response;
   try {
     response = await fetch(QUIRE_OAUTH_TOKEN_URL, {
+      redirect: "error",
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),

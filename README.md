@@ -133,7 +133,7 @@ HTTP mode runs an HTTP server with OAuth 2.0 endpoints. Use this when you need:
 
 - A long-running server process
 - Multiple clients connecting to the same server
-- Deployment to a remote host (e.g., Cloudflare Workers, cloud VMs)
+- Deployment to a remote host behind HTTPS (e.g., a cloud VM)
 
 **Important:** In HTTP mode, the server must be running _before_ clients can connect. Environment variables are set on the **server process**, not in client configs.
 
@@ -173,13 +173,15 @@ The server will output:
 }
 ```
 
-**Note:** No `env` section is needed in the client config for HTTP mode—the OAuth credentials are on the server.
+**Note:** No `env` section is needed in the client config for HTTP mode. The OAuth credentials are on the server.
 
 **Step 3:** When the MCP client connects, it will:
 
 1. Discover OAuth endpoints via `/.well-known/oauth-authorization-server`
 2. Redirect you to authorize with Quire
-3. Exchange tokens and establish a session
+3. Exchange tokens and call `/mcp` with the access token
+
+The HTTP endpoint is stateless. It keeps no MCP sessions, and each user's Quire tokens stay in memory only, so users sign in again after a restart.
 
 #### HTTP Mode Environment Variables
 
@@ -231,6 +233,8 @@ If you have a pre-obtained access token (e.g., from Postman), you can skip OAuth
 | `MCP_SERVER_HOST`           | No       | `127.0.0.1`                      | HTTP server bind address                 |
 | `MCP_SERVER_PORT`           | No       | `3001`                           | HTTP server port                         |
 | `MCP_ISSUER_URL`            | No       | `http://localhost:3001`          | OAuth issuer URL (HTTP mode)             |
+| `QUIRE_TOOLSETS`            | No       | all                              | Tool groups to register                  |
+| `QUIRE_READ_ONLY`           | No       | `false`                          | Register only read-only tools            |
 
 \*Required unless `QUIRE_ACCESS_TOKEN` is set.
 
@@ -238,176 +242,263 @@ If you have a pre-obtained access token (e.g., from Postman), you can skip OAuth
 
 ### Tools
 
-The server provides **60+ tools** organized by category:
+115 tools cover the 211 operations in the [Quire API](https://quire.io/dev/api/). Operations that differ only in addressing by OID or by ID share one tool.
 
-#### Authentication
+Records are addressed by OID or by readable ID: give `oid` or `id`, `projectOid` or `projectId`, `ownerOid` or `ownerId`. A task is its OID, or `projectId` with `taskId` (the number in `#42`). Every tool returns structured content, and lists are returned as `{ "items": [...], "cursor": "..." }`.
 
-| Tool           | Description                                  |
-| -------------- | -------------------------------------------- |
-| `quire.whoami` | Get the current authenticated user's profile |
+#### `account`
 
-#### Organizations
+| Tool                       | What it does         |
+| -------------------------- | -------------------- |
+| `quire.whoami`             | Who am I             |
+| `quire.listUsers`          | List users           |
+| `quire.getUser`            | Get user             |
+| `quire.listProjectMembers` | List project members |
+| `quire.getRateLimit`       | Get rate limit       |
 
-| Tool                       | Description                           |
-| -------------------------- | ------------------------------------- |
-| `quire.listOrganizations`  | List all accessible organizations     |
-| `quire.getOrganization`    | Get organization details by ID or OID |
-| `quire.updateOrganization` | Update organization followers         |
+#### `organizations`
 
-#### Projects
+| Tool                       | What it does        |
+| -------------------------- | ------------------- |
+| `quire.listOrganizations`  | List organizations  |
+| `quire.getOrganization`    | Get organization    |
+| `quire.updateOrganization` | Update organization |
 
-| Tool                  | Description                                            |
-| --------------------- | ------------------------------------------------------ |
-| `quire.listProjects`  | List all projects, optionally filtered by organization |
-| `quire.getProject`    | Get project details including task counts              |
-| `quire.updateProject` | Update project name, description, icon, and followers  |
-| `quire.exportProject` | Export project tasks in JSON or CSV format             |
+#### `projects`
 
-#### Tasks
+| Tool                           | What it does                |
+| ------------------------------ | --------------------------- |
+| `quire.listProjects`           | List projects               |
+| `quire.getProject`             | Get project                 |
+| `quire.updateProject`          | Update project              |
+| `quire.exportProject`          | Export project              |
+| `quire.addProjectField`        | Add project custom field    |
+| `quire.updateProjectField`     | Update project custom field |
+| `quire.renameProjectField`     | Rename project custom field |
+| `quire.moveProjectField`       | Move project custom field   |
+| `quire.removeProjectField`     | Remove project custom field |
+| `quire.addApprovalCategory`    | Add approval category       |
+| `quire.updateApprovalCategory` | Update approval category    |
+| `quire.removeApprovalCategory` | Remove approval category    |
 
-| Tool                            | Description                                                      |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `quire.listTasks`               | List tasks in a project (root-level or subtasks)                 |
-| `quire.getTask`                 | Get task details by project+ID or OID                            |
-| `quire.createTask`              | Create a new task with optional priority, dates, assignees, tags |
-| `quire.updateTask`              | Update task properties                                           |
-| `quire.deleteTask`              | Delete a task and its subtasks                                   |
-| `quire.searchTasks`             | Search tasks in a project by keyword and filters                 |
-| `quire.createTaskAfter`         | Create a task after a specified task                             |
-| `quire.createTaskBefore`        | Create a task before a specified task                            |
-| `quire.searchFolderTasks`       | Search tasks within a folder                                     |
-| `quire.searchOrganizationTasks` | Search tasks across an entire organization                       |
+#### `tasks`
 
-#### Tags
+| Tool                            | What it does              |
+| ------------------------------- | ------------------------- |
+| `quire.listTasks`               | List tasks                |
+| `quire.getTask`                 | Get task                  |
+| `quire.createTask`              | Create task               |
+| `quire.createTaskAfter`         | Create task after         |
+| `quire.createTaskBefore`        | Create task before        |
+| `quire.updateTask`              | Update task               |
+| `quire.deleteTask`              | Delete task               |
+| `quire.restoreTask`             | Restore task              |
+| `quire.searchTasks`             | Search project tasks      |
+| `quire.searchFolderTasks`       | Search folder tasks       |
+| `quire.searchOrganizationTasks` | Search organization tasks |
 
-| Tool              | Description                          |
-| ----------------- | ------------------------------------ |
-| `quire.listTags`  | List all tags in a project           |
-| `quire.getTag`    | Get tag details by OID               |
-| `quire.createTag` | Create a new tag with name and color |
-| `quire.updateTag` | Update tag name or color             |
-| `quire.deleteTag` | Delete a tag                         |
+#### `task-actions`
 
-#### Comments
+| Tool                      | What it does               |
+| ------------------------- | -------------------------- |
+| `quire.moveTask`          | Move task                  |
+| `quire.transferTask`      | Transfer task              |
+| `quire.bulkAddTasks`      | Bulk add tasks             |
+| `quire.bulkUpdateTasks`   | Bulk update tasks          |
+| `quire.bulkMoveTasks`     | Bulk move tasks            |
+| `quire.bulkTransferTasks` | Bulk transfer tasks        |
+| `quire.bulkDeleteTasks`   | Bulk delete tasks          |
+| `quire.approveTask`       | Request or decide approval |
+| `quire.bulkApproveTasks`  | Bulk approval              |
+| `quire.revokeApproval`    | Revoke approval            |
+| `quire.addTimelog`        | Add time log               |
+| `quire.updateTimelog`     | Update time log            |
+| `quire.removeTimelog`     | Remove time log            |
 
-| Tool                     | Description                         |
-| ------------------------ | ----------------------------------- |
-| `quire.listTaskComments` | List all comments on a task         |
-| `quire.addTaskComment`   | Add a comment to a task             |
-| `quire.updateComment`    | Update comment text                 |
-| `quire.deleteComment`    | Delete a comment                    |
-| `quire.listChatComments` | List all comments in a chat channel |
-| `quire.addChatComment`   | Add a comment to a chat channel     |
+#### `comments`
 
-#### Users
+| Tool                       | What it does       |
+| -------------------------- | ------------------ |
+| `quire.listTaskComments`   | List task comments |
+| `quire.addTaskComment`     | Comment on task    |
+| `quire.listChatComments`   | List chat messages |
+| `quire.addChatComment`     | Post chat message  |
+| `quire.getComment`         | Get comment        |
+| `quire.updateComment`      | Edit comment       |
+| `quire.deleteComment`      | Delete comment     |
+| `quire.restoreComment`     | Restore comment    |
+| `quire.addCommentEmoji`    | React to comment   |
+| `quire.removeCommentEmoji` | Remove reaction    |
 
-| Tool                       | Description                           |
-| -------------------------- | ------------------------------------- |
-| `quire.getUser`            | Get user details by ID, OID, or email |
-| `quire.listUsers`          | List all accessible users             |
-| `quire.listProjectMembers` | List all members of a project         |
+#### `attachments`
 
-#### Custom Statuses
+| Tool                            | What it does           |
+| ------------------------------- | ---------------------- |
+| `quire.uploadTaskAttachment`    | Attach file to task    |
+| `quire.uploadCommentAttachment` | Attach file to comment |
+| `quire.downloadAttachment`      | Download attachment    |
 
-| Tool                 | Description                       |
-| -------------------- | --------------------------------- |
-| `quire.listStatuses` | List custom statuses in a project |
-| `quire.getStatus`    | Get status details by value       |
-| `quire.createStatus` | Create a custom workflow status   |
-| `quire.updateStatus` | Update status name or color       |
-| `quire.deleteStatus` | Delete a custom status            |
+#### `tags`
 
-#### External Teams (Partners)
+| Tool              | What it does |
+| ----------------- | ------------ |
+| `quire.listTags`  | List tags    |
+| `quire.getTag`    | Get tag      |
+| `quire.createTag` | Create tag   |
+| `quire.updateTag` | Update tag   |
+| `quire.deleteTag` | Delete tag   |
 
-| Tool                 | Description                          |
-| -------------------- | ------------------------------------ |
-| `quire.getPartner`   | Get external team details            |
-| `quire.listPartners` | List all external teams in a project |
+#### `statuses`
 
-#### Documents
+| Tool                 | What it does  |
+| -------------------- | ------------- |
+| `quire.listStatuses` | List statuses |
+| `quire.getStatus`    | Get status    |
+| `quire.createStatus` | Create status |
+| `quire.updateStatus` | Update status |
+| `quire.deleteStatus` | Delete status |
 
-| Tool                   | Description                                     |
-| ---------------------- | ----------------------------------------------- |
-| `quire.createDocument` | Create a document in an organization or project |
-| `quire.getDocument`    | Get document content and metadata               |
-| `quire.listDocuments`  | List all documents                              |
-| `quire.updateDocument` | Update document name or content                 |
-| `quire.deleteDocument` | Delete a document                               |
+#### `partners`
 
-#### Sublists
+| Tool                 | What it does        |
+| -------------------- | ------------------- |
+| `quire.getPartner`   | Get external team   |
+| `quire.listPartners` | List external teams |
 
-| Tool                  | Description                        |
-| --------------------- | ---------------------------------- |
-| `quire.createSublist` | Create a sublist                   |
-| `quire.getSublist`    | Get sublist details                |
-| `quire.listSublists`  | List all sublists                  |
-| `quire.updateSublist` | Update sublist name or description |
-| `quire.deleteSublist` | Delete a sublist                   |
+#### `chats`
 
-#### Chat Channels
+| Tool                | What it does         |
+| ------------------- | -------------------- |
+| `quire.createChat`  | Create chat channel  |
+| `quire.getChat`     | Get chat channel     |
+| `quire.listChats`   | List chat channels   |
+| `quire.updateChat`  | Update chat channel  |
+| `quire.deleteChat`  | Delete chat channel  |
+| `quire.restoreChat` | Restore chat channel |
 
-| Tool               | Description                               |
-| ------------------ | ----------------------------------------- |
-| `quire.createChat` | Create a chat channel                     |
-| `quire.getChat`    | Get chat channel details                  |
-| `quire.listChats`  | List all chat channels                    |
-| `quire.updateChat` | Update chat name, description, or members |
-| `quire.deleteChat` | Delete a chat channel                     |
+#### `documents`
 
-#### Key-Value Storage
+| Tool                    | What it does     |
+| ----------------------- | ---------------- |
+| `quire.createDocument`  | Create document  |
+| `quire.getDocument`     | Get document     |
+| `quire.listDocuments`   | List documents   |
+| `quire.updateDocument`  | Update document  |
+| `quire.deleteDocument`  | Delete document  |
+| `quire.restoreDocument` | Restore document |
 
-| Tool                       | Description                    |
-| -------------------------- | ------------------------------ |
-| `quire.getStorageValue`    | Get a stored value by key      |
-| `quire.listStorageEntries` | List storage entries by prefix |
-| `quire.putStorageValue`    | Store a value                  |
-| `quire.deleteStorageValue` | Delete a stored value          |
+#### `sublists`
 
-#### Notifications
+| Tool                   | What it does    |
+| ---------------------- | --------------- |
+| `quire.createSublist`  | Create sublist  |
+| `quire.getSublist`     | Get sublist     |
+| `quire.listSublists`   | List sublists   |
+| `quire.updateSublist`  | Update sublist  |
+| `quire.deleteSublist`  | Delete sublist  |
+| `quire.restoreSublist` | Restore sublist |
 
-| Tool                     | Description                |
-| ------------------------ | -------------------------- |
-| `quire.sendNotification` | Send notification to users |
+#### `dashboards`
 
-#### Attachments
+| Tool                     | What it does      |
+| ------------------------ | ----------------- |
+| `quire.createDashboard`  | Create dashboard  |
+| `quire.getDashboard`     | Get dashboard     |
+| `quire.listDashboards`   | List dashboards   |
+| `quire.updateDashboard`  | Update dashboard  |
+| `quire.deleteDashboard`  | Delete dashboard  |
+| `quire.restoreDashboard` | Restore dashboard |
 
-| Tool                            | Description                           |
-| ------------------------------- | ------------------------------------- |
-| `quire.uploadTaskAttachment`    | Upload a file attachment to a task    |
-| `quire.uploadCommentAttachment` | Upload a file attachment to a comment |
+#### `insights`
+
+| Tool                       | What it does                |
+| -------------------------- | --------------------------- |
+| `quire.createInsight`      | Create insight              |
+| `quire.getInsight`         | Get insight                 |
+| `quire.listInsights`       | List insights               |
+| `quire.updateInsight`      | Update insight              |
+| `quire.deleteInsight`      | Delete insight              |
+| `quire.restoreInsight`     | Restore insight             |
+| `quire.runInsight`         | Run insight                 |
+| `quire.addInsightField`    | Add insight custom field    |
+| `quire.updateInsightField` | Update insight custom field |
+| `quire.renameInsightField` | Rename insight custom field |
+| `quire.moveInsightField`   | Move insight custom field   |
+| `quire.removeInsightField` | Remove insight custom field |
+
+#### `reminders`
+
+| Tool                   | What it does    |
+| ---------------------- | --------------- |
+| `quire.createReminder` | Create reminder |
+| `quire.getReminder`    | Get reminder    |
+| `quire.listReminders`  | List reminders  |
+| `quire.updateReminder` | Update reminder |
+| `quire.deleteReminder` | Delete reminder |
+
+#### `storage`
+
+| Tool                       | What it does        |
+| -------------------------- | ------------------- |
+| `quire.getStorageValue`    | Get stored value    |
+| `quire.listStorageEntries` | List stored values  |
+| `quire.putStorageValue`    | Store value         |
+| `quire.deleteStorageValue` | Delete stored value |
+
+#### `notifications`
+
+| Tool                     | What it does      |
+| ------------------------ | ----------------- |
+| `quire.sendNotification` | Send notification |
+
+Quire limits some of these to paid plans, admins or specific app permissions. The tool returns Quire's message when that happens.
+
+### Limiting the tools
+
+| Variable          | Effect                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `QUIRE_TOOLSETS`  | Comma-separated groups from the headings above. Default: all. An unknown name stops the server with the list of valid names. |
+| `QUIRE_READ_ONLY` | `true` registers only tools that change nothing.                                                                             |
+
+```bash
+QUIRE_TOOLSETS=tasks,comments QUIRE_READ_ONLY=true npx quire-mcp
+```
+
+In HTTP mode both settings apply to the whole server.
 
 ### Resources
 
-The server exposes data as MCP resources:
+All resources are read-only JSON.
 
-#### Static Resources
+| Resource URI                           | Contents                     |
+| -------------------------------------- | ---------------------------- |
+| `quire://user/me`                      | The signed-in user           |
+| `quire://organizations`                | Organizations you can access |
+| `quire://projects`                     | Projects you can access      |
+| `quire://organization/{id}`            | One organization             |
+| `quire://project/{id}`                 | One project                  |
+| `quire://project/{projectId}/tasks`    | Root tasks of a project      |
+| `quire://project/{projectId}/tags`     | Tags of a project            |
+| `quire://project/{projectId}/statuses` | Statuses of a project        |
+| `quire://task/{oid}`                   | One task                     |
+| `quire://document/{oid}`               | One document                 |
+| `quire://user/{id}`                    | One user                     |
 
-| Resource URI            | Description                          |
-| ----------------------- | ------------------------------------ |
-| `quire://user/me`       | Current authenticated user's profile |
-| `quire://organizations` | List of all accessible organizations |
-| `quire://projects`      | List of all accessible projects      |
-
-#### Resource Templates
-
-| Resource URI                           | Description                           |
-| -------------------------------------- | ------------------------------------- |
-| `quire://project/{id}`                 | Specific project details and metadata |
-| `quire://project/{projectId}/tasks`    | Root tasks in a project               |
-| `quire://project/{projectId}/tags`     | Tags defined in a project             |
-| `quire://project/{projectId}/statuses` | Custom statuses in a project          |
+Project and organization variables support completion.
 
 ### Prompts
 
-The server provides guided prompts for common workflows:
+| Prompt                      | What it does                            |
+| --------------------------- | --------------------------------------- |
+| `quire.create-project-plan` | Turn a goal into tasks                  |
+| `quire.daily-standup`       | Summarize yesterday, today and blockers |
+| `quire.sprint-planning`     | Plan a sprint from the backlog          |
+| `quire.task-breakdown`      | Split a task into subtasks              |
+| `quire.weekly-summary`      | Report the last seven days              |
 
-| Prompt                      | Description                                  |
-| --------------------------- | -------------------------------------------- |
-| `quire.create-project-plan` | Generate a task plan from a goal description |
-| `quire.daily-standup`       | Generate a daily standup summary             |
-| `quire.sprint-planning`     | Plan a sprint from the backlog               |
-| `quire.task-breakdown`      | Break down a complex task into subtasks      |
-| `quire.weekly-summary`      | Generate a weekly progress report            |
+### Protocol
+
+The server implements MCP 2026-07-28 and still accepts clients that start with `initialize` (2025 versions), over both transports.
 
 ## Development
 
