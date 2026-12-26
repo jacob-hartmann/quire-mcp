@@ -54,7 +54,7 @@ beforeEach(() => {
   });
   vendor = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
   vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
-    String(url).startsWith("https://quire.io")
+    new URL(url).origin === "https://quire.io"
       ? vendor(String(url), init)
       : realFetch(url, init)
   );

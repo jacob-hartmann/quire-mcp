@@ -29,7 +29,7 @@ async function fakeFetch(
   init?: RequestInit
 ): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
-  if (!url.startsWith("https://quire.io")) return realFetch(input, init);
+  if (new URL(url).origin !== "https://quire.io") return realFetch(input, init);
   vendorCalls.push({
     url,
     auth: new Headers(init?.headers).get("authorization"),
